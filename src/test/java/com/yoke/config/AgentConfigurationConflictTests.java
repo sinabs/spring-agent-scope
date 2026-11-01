@@ -25,10 +25,7 @@ class AgentConfigurationConflictTests {
                 .withBean(DistributedStore.class, () -> mock(DistributedStore.class))
                 .withBean(AgentscopeProperties.class, AgentscopeProperties::new)
                 .withBean(SharedToolkit.class, () -> new SharedToolkit(new Toolkit()))
-                .withBean(YokeProperties.class, () -> new YokeProperties(new YokeProperties.Redis("redis://127.0.0.1:6379", "yoke:"),
-                        new YokeProperties.Compaction(30, 10), workspace.toString(),
-                        new YokeProperties.Knowledge(new YokeProperties.Knowledge.Embedding(null, null, null, null)),
-                        new YokeProperties.Mcp(List.of()), YokeProperties.A2a.disabled(), YokeProperties.Nacos.disabled()))
+                .withBean(YokeProperties.class, () -> com.yoke.support.TestYokeProperties.defaults(workspace.toString()))
                 .withUserConfiguration(AgentConfiguration.class);
     }
 

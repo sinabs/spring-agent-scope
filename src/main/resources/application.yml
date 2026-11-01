@@ -116,8 +116,17 @@ yoke:
       key: yoke-system-prompt
       timeout: 2s
 
-# Agent 与模型由 AgentScope 官方 starter 根据下面的配置自动创建
+# 模型由 AgentScope 官方 starter 根据下面的配置自动创建，Agent 由 AgentConfiguration 每请求新建
 # 这里只放各环境通用的配置，密钥和环境差异见 application-{profile}.yml
+#
+# 官方 starter 的取舍（评估表和实测见 README 的 Official Starters 一节）：
+#   - 引入：agentscope-spring-boot-starter（核心）+ agentscope-openai-spring-boot-starter（模型）。
+#   - 不引入：chat-completions、AG-UI、admin、a2a、nacos、jev。它们的 HTTP 入口没有认证、依赖官方的单例 ReActAgent，
+#     有的缺省就开启（chat-completions、AG-UI、a2a、jev），nacos 还会绕过下面的 agent.enabled=false。
+#     类路径和控制器端点清单由 StarterClasspathTests、EndpointInventoryTests 钉死，多引一个协议 starter 构建就会失败；
+#     不覆盖 Servlet/Filter 注册的路径和依赖 jar 自带的静态资源。
+#   - 换模型只改三处：build.gradle 里的模型 starter 依赖、下面的 provider、对应的 agentscope.<provider>.*。
+#     只有 DashScope 在不写 provider 时生效，其余各家都必须显式写；provider 写错时官方不报错，由 HarnessAgentFactory 缺 Model 而启动失败
 agentscope:
   model:
     provider: openai
@@ -127,7 +136,8 @@ agentscope:
     # base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
   agent:
     # 关闭官方的单例 Agent：Agent 由 AgentConfiguration 里的 HarnessAgentFactory 在每次请求时新建
-    # （Builder 也是每次现建，不共享）。name、sys-prompt、max-iters 仍然生效，被工厂读取
+    # （Builder 也是每次现建，不共享）。name、sys-prompt、max-iters 仍然生效，被工厂读取。
+    # 不要改成 true：会多出一个没收紧工具权限、会话在内存里被所有调用方共享的单例 Agent（EndpointInventoryTests 守着）
     enabled: false
     name: Yoke
     sys-prompt: 你是一个乐于助人的 AI 助手，请用简洁清晰的中文回答。

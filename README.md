@@ -159,7 +159,7 @@ The agent is built without file, shell or web tools. Reading the 2.0.4 source sh
   Tools appear under the names the server publishes. In 2.0.4 an MCP tool runs without confirmation only if the server marks it `readOnlyHint`, and Yoke's HTTP API has no human confirmation channel (the turn would otherwise end silently at the tool call with an empty reply). So only tools declared read-only are registered; the others are skipped (their names are logged at INFO) and neither the main agent nor any sub-agent ever sees them.
 - **Sub-agents**: `summarizer` is declared in code (`YokeSubagents`) with no tools; `kb-researcher` is declared by `src/main/resources/workspace/subagents/kb-researcher.md`, copied into `yoke.workspace/subagents/` at startup, and may only use `retrieve`. 2.0.4 silently lets a workspace file override a code declaration with the same id (and `general-purpose.md` would replace the built-in one), so Yoke scans the files actually present in `yoke.workspace/subagents/` (including leftovers and hand-placed ones, not just the shipped ones) and fails at startup on any such clash.
 
-To use another model, replace `agentscope-openai-spring-boot-starter` in `build.gradle` with the matching starter (dashscope, anthropic, gemini or ollama) and change `agentscope.model.provider`.
+To use another model, see [Switching the model provider](#switching-the-model-provider).
 
 ## A2A and Nacos
 
@@ -206,6 +206,60 @@ export YOKE_NACOS_ADDR=127.0.0.1:8848
 ### Observability
 
 Actuator exposes exactly `health`, `info`, `metrics` and `prometheus` (asserted by `ActuatorExposureTests`); `env`, `heapdump` and the like are not exposed. `health` includes Redis but shows no details. These endpoints share the port with the API and have no authentication either: put them behind a gateway, or move them to an internal port with `MANAGEMENT_SERVER_PORT`.
+
+## Official Starters
+
+Yoke takes the **model** from the official starters and assembles everything else itself (a `HarnessAgent` per request, Redis state, tools, A2A, Nacos). Only two starters are on the production classpath: `agentscope-spring-boot-starter` (core) and `agentscope-openai-spring-boot-starter`. Every other starter was evaluated against AgentScope 2.0.4 and Spring Boot 4.1.2 (source reading plus a throwaway sandbox project outside this repository that started each one against a fake OpenAI-compatible server) and is **not used**:
+
+| Starter | Trigger (2.0.4) | What it adds | Needs the official `ReActAgent` | Authentication | Decision |
+|---|---|---|---|---|---|
+| `agentscope-spring-boot-starter` (core) | `agentscope.agent.enabled=true` for Memory / Toolkit (prototype scope) and the singleton `ReActAgent` | beans only | creates it | n/a | **Used**, with `agentscope.agent.enabled=false` |
+| `agentscope-openai-spring-boot-starter` | `agentscope.model.provider=openai` | the `Model` bean | no | n/a | **Used** |
+| dashscope / anthropic / gemini / ollama | same pattern; only DashScope also matches when `provider` is missing | the `Model` bean | no | n/a | Test classpath only (see below) |
+| `agentscope-chat-completions-web-starter` | `agentscope.chat-completions.enabled`, **on when missing** | `POST /v1/chat/completions` | yes | none | Not used |
+| `agentscope-agui-spring-boot-starter` | no switch, active as soon as it is on the classpath | `POST /agui/run`, `POST /agui/run/{agentId}` | yes | none | Not used |
+| `agentscope-admin-spring-boot-starter` | `agentscope.admin.enabled`, off when missing | 15 mappings under `/v1/admin/*` and 11 `agentscope-*` Actuator endpoints | works on registered live agents | reads: none; writes: `write-enabled` plus an optional token | Not used |
+| `agentscope-a2a-spring-boot-starter` | `agentscope.a2a.server.enabled`, **on when missing** | `POST /` (JSON-RPC) and `GET /.well-known/agent-card.json` | yes (fails startup without it) | none | Not used, A2A is hand-written |
+| `agentscope-nacos-spring-boot-starter` | three auto-configurations: a2a (off), prompt (off), a `ReActAgent` bean (**on when missing**) | registry, resolver, prompt listener | yes | n/a | Not used, Nacos is hand-written |
+| `agentscope-jev-spring-boot-starter` | `agentscope.jev.enabled`, **on when missing**, fails without an API key | a Jev decision-model client | no | n/a | Not used (unrelated) |
+
+All of them resolve on Boot 4.1.2; the eight non-provider starters were actually started in the sandbox and the four provider starters are covered by `ProviderSwitchTests` (the AG-UI WebFlux variant was not tested). Why the protocol starters stay out, as measured in the sandbox with `agentscope.agent.enabled=true` and a fake model:
+
+- **No authentication**: `/v1/chat/completions`, `/agui/run/...` and the A2A starter's `POST /` all answered 200 and called the model without any credential.
+- **Not the hardened agent**: they use the official `ReActAgent`, not the `HarnessAgentFactory` agent with the restricted tool list; the official one is a **singleton**, so chat-completions and the A2A starter let every caller share one conversation (the model saw 2, 4, 6 messages over three independent requests, even with different `contextId`s). AG-UI did not share history in the same test.
+- **No `@SafeId`**: the AG-UI endpoint accepted `threadId` = `../../etc/x`.
+- **`agentscope.agent.enabled=false` is not a hard switch**: with the Nacos starter on the classpath a `ReActAgent` bean definition appears anyway; combined with the A2A starter the application fails to start. The A2A starter alone also fails to start when there is no `ReActAgent`.
+- The A2A starter's card route is the same as Yoke's (`GET /.well-known/agent-card.json`): a stand-in controller with `A2aApi`'s mapping makes the context fail with `Ambiguous mapping`. `admin` is off by default, but once on its read endpoints have no authentication, and write operations with `write-enabled=true` and no token are unauthenticated too.
+
+`StarterClasspathTests` pins the exact set of AgentScope auto-configurations on the classpath, and `EndpointInventoryTests` pins every controller-method mapping of the running application (Yoke's own, the four Actuator endpoints, nothing else; with the A2A server and remote switches on, exactly three more) plus the `/**` static-resource mapping and the project's own `static/` directories, so adding any of these starters turns the build red. It does **not** cover paths registered through servlets or filters (`ServletRegistrationBean`, `@WebServlet`), the welcome page, or static files shipped inside dependency jars. To expose one of these protocols safely in future, write a controller in `controller/` that reuses the official converters but runs the request through `HarnessAgentFactory`, Bearer-token authentication and `@SafeId`, the way `A2aController` does, and add its mappings to the inventory test.
+
+### Switching the model provider
+
+Three things change together: the starter dependency in `build.gradle`, `agentscope.model.provider`, and the matching `agentscope.<provider>.*` properties. Only DashScope is active when `provider` is missing, so a forgotten `provider` with OpenAI keys fails at startup asking for the DashScope key (or silently uses DashScope if its key is present); a misspelled value creates no `Model` at all, and `HarnessAgentFactory` then fails the startup. Only one provider's `Model` is ever created (`ProviderSwitchTests` covers all five, but only asserts the wiring; the other four starters are on the **test** classpath only and are not in the `bootJar`, and the test classpath is a superset of production). Keep a single provider in production: measured in the sandbox, adding all five to the production classpath grows the `bootJar` from 75.1 MB to 114.5 MB (+39.4 MB, 140 to 185 libraries) and `SpringApplication.run` from a median of 1109 ms to 1220 ms (7 cold runs each on one development machine; the two ranges overlap, so the time difference is within noise and is not a firm cost; the size and jar counts are deterministic; one-off manual measurement, not in the test suite). DashScope needs one extra constraint, `com.squareup.okhttp3:okhttp-sse:5.3.2` (and `logging-interceptor`): `agentscope-core` depends on `okhttp` 5.3.2 directly while the DashScope SDK declares `okhttp`, `okhttp-sse` and `logging-interceptor` as 4.12.0; Gradle picks the highest `okhttp`, but `okhttp-sse` is only declared by the SDK and stays at 4.12.0 (Spring Boot's BOM has no okhttp entry), and a minimal SSE probe on that mix fails with `NoClassDefFoundError: okhttp3/internal/Util` (the real DashScope call was not tried).
+
+### Endpoints
+
+| Endpoint | When |
+|---|---|
+| `POST /api/chat`, `POST /api/chat/stream` | always |
+| `GET /actuator`, `/actuator/health`, `/actuator/info`, `/actuator/metrics[/{name}]`, `/actuator/prometheus` | always (asserted exactly by `ActuatorExposureTests`) |
+| `GET /.well-known/agent-card.json`, `POST /a2a` | `yoke.a2a.server.enabled=true` |
+| `POST /api/chat/remote` | `yoke.a2a.remote.url` or `agent-name` set |
+
+Nothing else is mapped, and there is no `/v1/chat/completions`, `/agui/*`, `/v1/admin/*`.
+
+### Dependency failure policy
+
+Dependencies that are fixed at startup fail fast; dependencies used per request degrade or return an explicit error.
+
+| Dependency | Policy | When it is unavailable |
+|---|---|---|
+| Redis | fail fast | startup fails; `/actuator/health` reports `DOWN` if it drops later |
+| Nacos (any `yoke.nacos.*` switch on) | fail fast | the startup probe fails the application |
+| MCP servers (when configured) | fail fast | startup fails; `stdio` transport is rejected |
+| Nacos prompt pull (per turn) | degrade | the built-in prompt is used, the warning is rate-limited, bounded by `yoke.nacos.prompt.timeout` |
+| Embedding service | degrade | retrieval falls back to keywords; if every channel fails the tool answers "retrieval temporarily unavailable" instead of "nothing found" |
+| Remote A2A agent (per request) | explicit error | `502` / `504` without addresses or credentials |
 
 ## Project Structure
 

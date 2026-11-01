@@ -50,6 +50,13 @@ dependencies {
     }
 
     testImplementation libs.spring.boot.starter.test
+    // 其余四家模型 starter 只放在测试类路径上，用来验证「换 provider 同一时间只有一个 Model」（ProviderSwitchTests）；
+    // 不进 bootJar，生产类路径里只有上面的 openai 一家。注意测试类路径是生产的超集（多了 okhttp-sse 4.12.0、
+    // protobuf 4.36.2 等），DependencyGovernanceTests 检查的就是这份超集，不等于生产类路径；生产里没有 DashScope
+    testImplementation libs.agentscope.dashscope.starter
+    testImplementation libs.agentscope.anthropic.starter
+    testImplementation libs.agentscope.gemini.starter
+    testImplementation libs.agentscope.ollama.starter
     testImplementation libs.spring.boot.starter.webmvc.test
     // 用测试守住包之间的依赖边界（框架类型不外泄）
     testImplementation libs.archunit

@@ -162,7 +162,7 @@ Agent 创建时不开放文件、命令和联网工具。读 2.0.4 源码发现�
   工具以服务端公布的名字出现。2.0.4 里 MCP 工具只有服务端声明了 `readOnlyHint` 才会免确认执行，而 Yoke 的 HTTP 接口没有人工确认通道（否则一轮对话会在工具调用处无声结束、回复为空）。所以只注册声明了只读的工具，其余跳过（工具名记在 INFO 日志里），主 Agent 和子 Agent 都看不到它们。
 - **子 Agent**：`summarizer` 在代码里声明（`YokeSubagents`），没有任何工具；`kb-researcher` 由 `src/main/resources/workspace/subagents/kb-researcher.md` 声明，启动时拷贝到 `yoke.workspace/subagents/`，只能用 `retrieve`。2.0.4 对同 id 冲突是静默的：工作区文件会覆盖代码里的声明（`general-purpose.md` 还会替换内置的那个），所以 Yoke 会扫描 `yoke.workspace/subagents/` 里实际存在的全部文件（包括遗留的、手放的，不只是随应用发布的那几个），遇到任何这类重名都直接启动失败。
 
-要换成其他模型，把 `build.gradle` 里的 `agentscope-openai-spring-boot-starter` 换成对应的 starter（dashscope、anthropic、gemini、ollama），并修改 `agentscope.model.provider`。
+要换用其他模型，见 [切换模型 provider](#切换模型-provider)。
 
 ## A2A 与 Nacos
 
@@ -209,6 +209,60 @@ export YOKE_NACOS_ADDR=127.0.0.1:8848
 ### 可观测
 
 Actuator 只暴露 `health`、`info`、`metrics`、`prometheus`（`ActuatorExposureTests` 精确断言），`env`、`heapdump` 之类一律不暴露；`health` 包含 Redis，但不显示明细。这些端点和业务接口在同一个端口，同样没有认证：请放在网关后面，或用 `MANAGEMENT_SERVER_PORT` 挪到内部端口。
+
+## 官方 Starter
+
+Yoke 只从官方 starter 取**模型**，其余（每请求新建的 `HarnessAgent`、Redis 状态、工具、A2A、Nacos）都自己装配。生产类路径上只有两个 starter：`agentscope-spring-boot-starter`（核心）和 `agentscope-openai-spring-boot-starter`。其余 starter 都按 AgentScope 2.0.4 与 Spring Boot 4.1.2 评估过（读源码，加上仓库之外的一个一次性沙盒工程，对着假的 OpenAI 兼容服务逐个启动），**一律不使用**：
+
+| Starter | 触发条件（2.0.4） | 带来什么 | 依赖官方 `ReActAgent` | 认证 | 结论 |
+|---|---|---|---|---|---|
+| `agentscope-spring-boot-starter`（核心） | `agentscope.agent.enabled=true` 才创建 Memory / Toolkit（原型作用域）和单例 `ReActAgent` | 只有 Bean，没有端点 | 它自己创建 | 不适用 | **使用**，并保持 `agentscope.agent.enabled=false` |
+| `agentscope-openai-spring-boot-starter` | `agentscope.model.provider=openai` | `Model` Bean | 否 | 不适用 | **使用** |
+| dashscope / anthropic / gemini / ollama | 同样的模式；只有 DashScope 在 `provider` 缺失时也会匹配 | `Model` Bean | 否 | 不适用 | 只在测试类路径上（见下） |
+| `agentscope-chat-completions-web-starter` | `agentscope.chat-completions.enabled`，**缺省即开启** | `POST /v1/chat/completions` | 是 | 无 | 不使用 |
+| `agentscope-agui-spring-boot-starter` | 没有开关，进了类路径就生效 | `POST /agui/run`、`POST /agui/run/{agentId}` | 是 | 无 | 不使用 |
+| `agentscope-admin-spring-boot-starter` | `agentscope.admin.enabled`，缺省关闭 | `/v1/admin/*` 下 15 个映射，外加 11 个 `agentscope-*` Actuator 端点 | 作用在已登记的存活 Agent 上 | 读：无；写：`write-enabled` 加可选 token | 不使用 |
+| `agentscope-a2a-spring-boot-starter` | `agentscope.a2a.server.enabled`，**缺省即开启** | `POST /`（JSON-RPC）和 `GET /.well-known/agent-card.json` | 是（没有就启动失败） | 无 | 不使用，A2A 手写 |
+| `agentscope-nacos-spring-boot-starter` | 三个自动配置：a2a（关）、prompt（关）、一个 `ReActAgent` Bean（**缺省即开启**） | 注册器、解析器、Prompt 监听器 | 是 | 不适用 | 不使用，Nacos 手写 |
+| `agentscope-jev-spring-boot-starter` | `agentscope.jev.enabled`，**缺省即开启**，没有 API Key 就启动失败 | 一个 Jev 决策模型客户端 | 否 | 不适用 | 不使用（与本项目无关） |
+
+它们在 Boot 4.1.2 上都能解析依赖；非 provider 的 8 个在沙盒里实际启动过，四家 provider 由 `ProviderSwitchTests` 覆盖（AG-UI 的 WebFlux 变体没有测）。协议类 starter 为什么不能进来，沙盒里用 `agentscope.agent.enabled=true` 加假模型实测的结果：
+
+- **没有认证**：`/v1/chat/completions`、`/agui/run/...` 和 A2A starter 的 `POST /` 不带任何凭证都返回 200 并调用了模型。
+- **用的不是收紧过的 Agent**：它们用官方的 `ReActAgent`，不是工具清单受限的 `HarnessAgentFactory` 那一个；官方的是**单例**，所以 chat-completions 和 A2A starter 会让所有调用方共用一段对话（三次互不相干的请求里，模型依次看到 2、4、6 条消息，`contextId` 不同也一样）。同样的测试里 AG-UI 没有共享历史。
+- **没有 `@SafeId`**：AG-UI 接受了 `threadId` 为 `../../etc/x`。
+- **`agentscope.agent.enabled=false` 不是硬开关**：类路径上有 Nacos starter 时，`ReActAgent` 的 Bean 定义照样出现；再叠加 A2A starter，应用直接启动失败。A2A starter 单独存在而没有 `ReActAgent` 时同样启动失败。
+- A2A starter 的 Card 路径和 Yoke 的相同（`GET /.well-known/agent-card.json`）：用一个映射与 `A2aApi` 相同的替身控制器，上下文会以 `Ambiguous mapping` 启动失败。`admin` 缺省关闭，但开启后读接口没有认证，`write-enabled=true` 且不配 token 时写操作也没有认证。
+
+`StarterClasspathTests` 把类路径上 AgentScope 自动配置的集合精确钉死，`EndpointInventoryTests` 把运行中应用的每一个控制器方法映射钉死（Yoke 自己的、四个 Actuator 端点，没有别的；打开 A2A 服务端和远端开关后恰好多三个），并检查 `/**` 静态资源映射和本项目自己的 `static/` 目录，所以多引入上面任何一个 starter，构建都会变红。它**不覆盖**通过 Servlet / Filter 注册的路径（`ServletRegistrationBean`、`@WebServlet`）、欢迎页，以及依赖 jar 里自带的静态资源。将来要安全地提供这些协议，应当在 `controller/` 里写自己的控制器：复用官方的转换器，但请求走 `HarnessAgentFactory`、Bearer Token 认证和 `@SafeId`（`A2aController` 就是这么做的），并把新增的映射写进端点清单测试。
+
+### 切换模型 provider
+
+三处一起改：`build.gradle` 里的 starter 依赖、`agentscope.model.provider`、对应的 `agentscope.<provider>.*` 配置。`provider` 缺失时只有 DashScope 会生效，所以忘写 `provider` 却配了 OpenAI 的 key，会因为找不到 DashScope 的 key 而启动失败（如果恰好配了 DashScope 的 key，则会悄悄用上 DashScope）；写错成别的值则一个 `Model` 都不会创建，随后由 `HarnessAgentFactory` 让启动失败。任何时候只会创建一个 provider 的 `Model`（`ProviderSwitchTests` 覆盖五家，但只断言装配；另外四家 starter 只在**测试**类路径上，不进 `bootJar`，测试类路径是生产的超集）。生产只保留一家：沙盒实测，五家全进生产类路径会让 `bootJar` 从 75.1 MB 涨到 114.5 MB（+39.4 MB，依赖库 140 个涨到 185 个），`SpringApplication.run` 耗时的中位数从 1109 ms 涨到 1220 ms（冷启动各跑 7 次，同一台开发机；两个区间有重叠，耗时差异在噪声量级，不是确定的代价；体积和 jar 数是确定性数据；一次性手工测量，没有写进测试）。DashScope 还要多加一条约束 `com.squareup.okhttp3:okhttp-sse:5.3.2`（以及 `logging-interceptor`）：`agentscope-core` 直接依赖 `okhttp` 5.3.2，而 DashScope SDK 把 `okhttp`、`okhttp-sse`、`logging-interceptor` 都声明为 4.12.0；Gradle 取最高的 `okhttp`，但 `okhttp-sse` 只有 SDK 声明，停在 4.12.0（Spring Boot 的 BOM 里没有 okhttp 条目），用最小的 SSE 探针验证这套混用，会得到 `NoClassDefFoundError: okhttp3/internal/Util`（真实的 DashScope 调用没有试过）。
+
+### 端点清单
+
+| 端点 | 何时存在 |
+|---|---|
+| `POST /api/chat`、`POST /api/chat/stream` | 始终 |
+| `GET /actuator`、`/actuator/health`、`/actuator/info`、`/actuator/metrics[/{name}]`、`/actuator/prometheus` | 始终（`ActuatorExposureTests` 精确断言） |
+| `GET /.well-known/agent-card.json`、`POST /a2a` | `yoke.a2a.server.enabled=true` |
+| `POST /api/chat/remote` | 配置了 `yoke.a2a.remote.url` 或 `agent-name` |
+
+除此之外没有任何映射，也没有 `/v1/chat/completions`、`/agui/*`、`/v1/admin/*`。
+
+### 依赖失败策略
+
+启动期就能确定的依赖 fail-fast；按请求使用的依赖降级，或返回明确的错误。
+
+| 依赖 | 策略 | 不可用时 |
+|---|---|---|
+| Redis | fail-fast | 启动失败；运行中断开后 `/actuator/health` 报 `DOWN` |
+| Nacos（任一 `yoke.nacos.*` 开关打开） | fail-fast | 启动探活失败则应用启动失败 |
+| MCP 服务（配置了才有） | fail-fast | 启动失败；`stdio` 传输被拒绝 |
+| Nacos Prompt 拉取（每轮） | 降级 | 沿用内置提示词，警告日志限频，受 `yoke.nacos.prompt.timeout` 约束 |
+| 向量化服务 | 降级 | 检索退回关键词；所有通道都失败时工具回答"检索服务暂时不可用"，而不是"没有检索到" |
+| 远端 A2A Agent（每请求） | 明确的错误 | `502` / `504`，不含地址和凭证 |
 
 ## 项目结构
 
