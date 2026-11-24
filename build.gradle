@@ -79,3 +79,17 @@ tasks.withType(JavaCompile).configureEach {
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
 }
+
+// 导出生产运行期（runtimeClasspath）的依赖 jar 名单到测试输出目录，供 StarterClasspathTests 校验其余四家模型 starter 没有混进生产包
+def runtimeJarsList = layout.buildDirectory.file('generated/runtime-classpath/runtime-jars.txt')
+def writeRuntimeJars = tasks.register('writeRuntimeJars') {
+    def files = configurations.runtimeClasspath.incoming.files
+    inputs.files(files)
+    outputs.file(runtimeJarsList)
+    doLast {
+        def out = runtimeJarsList.get().asFile
+        out.parentFile.mkdirs()
+        out.setText(files.files.collect { it.name }.sort().join('\n') + '\n', 'UTF-8')
+    }
+}
+sourceSets.test.output.dir(runtimeJarsList.map { it.asFile.parentFile }, builtBy: writeRuntimeJars)
