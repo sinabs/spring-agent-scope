@@ -2,7 +2,7 @@ package com.yoke.starter;
 
 import java.util.Set;
 
-import com.yoke.config.SharedToolkit;
+import com.yoke.tool.SharedToolkit;
 import com.yoke.tool.ChatTools;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.memory.InMemoryMemory;

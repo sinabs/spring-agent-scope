@@ -1,11 +1,11 @@
 package com.yoke.starter;
 
 import java.nio.file.Path;
-import java.util.List;
 
 import com.yoke.config.AgentConfiguration;
-import com.yoke.config.SharedToolkit;
 import com.yoke.config.YokeProperties;
+import com.yoke.support.TestYokeProperties;
+import com.yoke.tool.SharedToolkit;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.extensions.model.anthropic.AnthropicChatModel;
@@ -140,7 +140,7 @@ class ProviderSwitchTests {
                         "agentscope.openai.api-key=sk-test")
                 .withBean(DistributedStore.class, () -> mock(DistributedStore.class))
                 .withBean(SharedToolkit.class, () -> new SharedToolkit(new Toolkit()))
-                .withBean(YokeProperties.class, () -> com.yoke.support.TestYokeProperties.defaults(workspace.toString()))
+                .withBean(YokeProperties.class, () -> TestYokeProperties.defaults(workspace.toString()))
                 .withBean(AgentscopeProperties.class, AgentscopeProperties::new)
                 .withUserConfiguration(AgentConfiguration.class)
                 .run(context -> {

@@ -14,8 +14,10 @@ import io.agentscope.core.a2a.server.executor.runner.AgentRequestOptions;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.AgentResultEvent;
 import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.UserMessage;
 import io.agentscope.core.tool.Toolkit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import reactor.core.publisher.Flux;
@@ -23,6 +25,8 @@ import reactor.core.publisher.Flux;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -36,9 +40,15 @@ class YokeAgentRunnerTests {
         return toolkit;
     }
 
-    private static YokeAgentRunner runner(ScriptedModel model, Path workspace, Duration timeout) {
-        HarnessAgentFactory factory = TestAgents.factory(model, workspace, toolkit());
-        return new YokeAgentRunner(factory, "yoke", "测试", timeout);
+    private final TestAgents.CloseTracker tracker = new TestAgents.CloseTracker();
+
+    @AfterEach
+    void awaitAgentsClosed() throws Exception {
+        tracker.awaitAllClosed();
+    }
+
+    private YokeAgentRunner runner(ScriptedModel model, Path workspace, Duration timeout) {
+        return new YokeAgentRunner(tracker.wrap(TestAgents.factory(model, workspace, toolkit())), "yoke", "测试", timeout);
     }
 
     private static AgentRequestOptions options(String task, String user, String session) {
@@ -60,7 +70,7 @@ class YokeAgentRunnerTests {
 
     @Test
     void 只放行最终结果事件且只含文本(@TempDir Path workspace) {
-        ScriptedModel model = new ScriptedModel(call -> ScriptedModel.text("回复"));
+        ScriptedModel model = new ScriptedModel(_ -> ScriptedModel.text("回复"));
 
         List<AgentEvent> events = runner(model, workspace, Duration.ofSeconds(30))
                 .streamEvents(input("你好"), options("t1", "u1", "s1")).collectList().block();
@@ -70,12 +80,12 @@ class YokeAgentRunnerTests {
 
     @Test
     void 模型的思考过程不会出现在对外的结果里(@TempDir Path workspace) {
-        ScriptedModel model = new ScriptedModel(call -> List.of(
+        ScriptedModel model = new ScriptedModel(_ -> List.of(
                 io.agentscope.core.message.ThinkingBlock.builder().thinking("内部思考不能外泄").build(),
                 io.agentscope.core.message.TextBlock.builder().text("最终答案").build()));
 
         List<AgentEvent> events = runner(model, workspace, Duration.ofSeconds(30))
-                .streamEvents(input("问"), options("t-think", "u", "s-think")).collectList().block();
+                .streamEvents(input("问"), options("t-think", "u", "s-think")).collectList().blockOptional().orElseThrow();
 
         Msg result = ((AgentResultEvent) events.getFirst()).getResult();
         assertThat(result.getTextContent()).isEqualTo("最终答案");
@@ -84,11 +94,11 @@ class YokeAgentRunnerTests {
 
     @Test
     void 不合法的用户或会话标识直接拒绝并记入失败台账(@TempDir Path workspace) {
-        YokeAgentRunner runner = runner(new ScriptedModel(call -> ScriptedModel.text("x")), workspace, Duration.ofSeconds(30));
+        YokeAgentRunner runner = runner(new ScriptedModel(_ -> ScriptedModel.text("x")), workspace, Duration.ofSeconds(30));
 
-        assertThatThrownBy(() -> runner.streamEvents(input("x"), options("t-bad-user", "../etc", "s1")))
+        assertThatThrownBy(() -> runner.streamEvents(input("x"), options("t-bad-user", "../etc", "s1")).blockLast())
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("userId");
-        assertThatThrownBy(() -> runner.streamEvents(input("x"), options("t-bad-session", "u1", "a/b")))
+        assertThatThrownBy(() -> runner.streamEvents(input("x"), options("t-bad-session", "u1", "a/b")).blockLast())
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("sessionId");
         assertThat(runner.takeFailure("t-bad-user")).isPresent();
         assertThat(runner.takeFailure("t-bad-user")).as("取走即清除").isEmpty();
@@ -97,9 +107,9 @@ class YokeAgentRunnerTests {
 
     @Test
     void 没有文本内容时拒绝(@TempDir Path workspace) {
-        YokeAgentRunner runner = runner(new ScriptedModel(call -> ScriptedModel.text("x")), workspace, Duration.ofSeconds(30));
+        YokeAgentRunner runner = runner(new ScriptedModel(_ -> ScriptedModel.text("x")), workspace, Duration.ofSeconds(30));
 
-        assertThatThrownBy(() -> runner.streamEvents(List.of(), options("t-empty", "u", "s")))
+        assertThatThrownBy(() -> runner.streamEvents(List.of(), options("t-empty", "u", "s")).blockLast())
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -138,7 +148,7 @@ class YokeAgentRunnerTests {
 
     @Test
     void 超时后失败并记入台账(@TempDir Path workspace) {
-        ScriptedModel slow = new ScriptedModel(call -> {
+        ScriptedModel slow = new ScriptedModel(_ -> {
             try {
                 Thread.sleep(3_000);
             } catch (InterruptedException e) {
@@ -160,14 +170,14 @@ class YokeAgentRunnerTests {
         when(factory.create()).thenReturn(agent);
         YokeAgentRunner runner = new YokeAgentRunner(factory, "yoke", "测试", Duration.ofSeconds(5));
 
-        when(agent.streamEvents(any(List.class), any(io.agentscope.core.agent.RuntimeContext.class)))
+        when(agent.streamEvents(anyList(), any(io.agentscope.core.agent.RuntimeContext.class)))
                 .thenReturn(Flux.empty());
         runner.streamEvents(input("完成"), options("t-ok", "u", "s")).collectList().block();
         verify(agent).close();
 
         io.agentscope.harness.agent.HarnessAgent failing = mock(io.agentscope.harness.agent.HarnessAgent.class);
         when(factory.create()).thenReturn(failing);
-        when(failing.streamEvents(any(List.class), any(io.agentscope.core.agent.RuntimeContext.class)))
+        when(failing.streamEvents(anyList(), any(io.agentscope.core.agent.RuntimeContext.class)))
                 .thenReturn(Flux.error(new IllegalStateException("boom")));
         assertThatThrownBy(() -> runner.streamEvents(input("出错"), options("t-err", "u", "s")).collectList().block())
                 .isInstanceOf(IllegalStateException.class);
@@ -175,9 +185,28 @@ class YokeAgentRunnerTests {
 
         io.agentscope.harness.agent.HarnessAgent hanging = mock(io.agentscope.harness.agent.HarnessAgent.class);
         when(factory.create()).thenReturn(hanging);
-        when(hanging.streamEvents(any(List.class), any(io.agentscope.core.agent.RuntimeContext.class)))
+        when(hanging.streamEvents(anyList(), any(io.agentscope.core.agent.RuntimeContext.class)))
                 .thenReturn(Flux.never());
         runner.streamEvents(input("取消"), options("t-cancel", "u", "s")).subscribe().dispose();
         verify(hanging).close();
+    }
+
+    @Test
+    void 关闭Agent失败也不把已经成功的调用变成失败() {
+        HarnessAgentFactory factory = mock(HarnessAgentFactory.class);
+        io.agentscope.harness.agent.HarnessAgent agent = mock(io.agentscope.harness.agent.HarnessAgent.class);
+        when(factory.create()).thenReturn(agent);
+        when(agent.streamEvents(anyList(), any(io.agentscope.core.agent.RuntimeContext.class)))
+                .thenReturn(Flux.just(new AgentResultEvent(Msg.builder().role(MsgRole.ASSISTANT).textContent("好").build())));
+        doThrow(new IllegalStateException("close failed")).when(agent).close();
+        YokeAgentRunner runner = new YokeAgentRunner(factory, "yoke", "测试", Duration.ofSeconds(5));
+
+        List<AgentEvent> events = runner.streamEvents(input("问"), options("t-close", "u", "s"))
+                .collectList().blockOptional().orElseThrow();
+
+        assertThat(events).hasSize(1);
+        assertThat(((AgentResultEvent) events.getFirst()).getResult().getTextContent()).isEqualTo("好");
+        verify(agent).close();
+        assertThat(runner.takeFailure("t-close")).as("关闭失败不进失败台账").isEmpty();
     }
 }

@@ -1,7 +1,7 @@
 package com.yoke.config;
 
-import java.util.List;
-
+import com.yoke.support.TestYokeProperties;
+import com.yoke.tool.SharedToolkit;
 import io.agentscope.core.middleware.MiddlewareBase;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.tool.Toolkit;
@@ -40,7 +40,7 @@ class AgentConfigurationTests {
 
         @Bean
         YokeProperties yokeProperties() {
-            return com.yoke.support.TestYokeProperties.defaults("/tmp/yoke-test");
+            return TestYokeProperties.defaults("/tmp/yoke-test");
         }
 
         @Bean

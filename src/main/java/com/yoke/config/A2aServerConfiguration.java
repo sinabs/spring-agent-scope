@@ -3,9 +3,12 @@ package com.yoke.config;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import cn.hutool.core.util.StrUtil;
 import com.yoke.a2a.A2aGateway;
 import com.yoke.a2a.runner.YokeAgentRunner;
 import io.a2a.spec.AgentCapabilities;
@@ -24,7 +27,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.util.StringUtils;
 
 /**
  * A2A 服务端装配，{@code yoke.a2a.server.enabled=true} 才生效，默认整个类都不存在。
@@ -48,9 +50,10 @@ public class A2aServerConfiguration {
     @Bean
     public YokeAgentRunner yokeAgentRunner(HarnessAgentFactory factory, AgentscopeProperties agentscope, YokeProperties yoke) {
         YokeProperties.A2a.Card card = yoke.a2a().server().card();
-        String name = StringUtils.hasText(card.name()) ? card.name() : agentscope.getAgent().getName();
-        String description = StringUtils.hasText(card.description()) ? card.description()
-                : "Yoke：基于 AgentScope 的对话 Agent，通过 A2A 协议提供同步问答";
+        String name = Optional.ofNullable(card.name()).filter(StrUtil::isNotBlank)
+                .orElseGet(() -> agentscope.getAgent().getName());
+        String description = Optional.ofNullable(card.description()).filter(StrUtil::isNotBlank)
+                .orElse("Yoke：基于 AgentScope 的对话 Agent，通过 A2A 协议提供同步问答");
         return new YokeAgentRunner(factory, name, description, yoke.a2a().server().timeout());
     }
 
@@ -65,11 +68,7 @@ public class A2aServerConfiguration {
             ExecutorService a2aExecutor) {
         YokeProperties.A2a.Server server = yoke.a2a().server();
         requireStrongToken(server);
-        URI base = URI.create(baseUrl(server, env));
-        boolean tls = "https".equalsIgnoreCase(base.getScheme());
-        int port = base.getPort() > 0 ? base.getPort() : tls ? 443 : 80;
-        TransportProperties transport = TransportProperties.builder(TransportProtocol.JSONRPC.asString())
-                .host(base.getHost()).port(port).path(RPC_PATH).supportTls(tls).build();
+        TransportProperties transport = resolveTransport(server, env);
 
         ConfigurableAgentCard.Builder card = new ConfigurableAgentCard.Builder()
                 .name(runner.getAgentName())
@@ -117,20 +116,37 @@ public class A2aServerConfiguration {
     static AgentCard publishedCard(AgentCard card) {
         AgentCapabilities original = card.capabilities();
         AgentCapabilities honest = new AgentCapabilities(false, false, false,
-                original == null ? List.of() : original.extensions());
+                Optional.ofNullable(original).map(AgentCapabilities::extensions).orElse(List.of()));
         return new AgentCard.Builder(card).capabilities(honest).build();
     }
 
     private static AgentSkill skill(YokeProperties.A2a.Skill skill) {
         return new AgentSkill(skill.id(), skill.name(),
-                StringUtils.hasText(skill.description()) ? skill.description() : skill.name(),
+                Optional.ofNullable(skill.description()).filter(StrUtil::isNotBlank).orElseGet(skill::name),
                 skill.tags(), List.of(), null, null, null);
     }
 
-    private static String baseUrl(YokeProperties.A2a.Server server, Environment env) {
-        if (StringUtils.hasText(server.publicUrl())) {
-            return server.publicUrl();
+    static TransportProperties resolveTransport(YokeProperties.A2a.Server server, Environment env) {
+        String raw = Optional.ofNullable(server.publicUrl()).filter(StrUtil::isNotBlank)
+                .map(String::trim)
+                .orElseGet(() -> "http://localhost:" + env.getProperty("server.port", "8080"));
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+            throw new IllegalStateException("yoke.a2a.server.public-url 必须以 http:// 或 https:// 开头");
         }
-        return "http://localhost:" + env.getProperty("server.port", "8080");
+        URI base;
+        try {
+            base = URI.create(raw);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("yoke.a2a.server.public-url 不是合法的 URL");
+        }
+        if (Objects.isNull(base.getHost()) || Objects.nonNull(base.getRawUserInfo())
+                || Objects.nonNull(base.getRawQuery()) || Objects.nonNull(base.getRawFragment())) {
+            throw new IllegalStateException("yoke.a2a.server.public-url 格式不合法：需要有效的协议与主机，且不能带用户信息、查询参数或片段");
+        }
+        boolean tls = "https".equalsIgnoreCase(base.getScheme());
+        int port = base.getPort() > 0 ? base.getPort() : tls ? 443 : 80;
+        String basePath = Optional.ofNullable(base.getPath()).orElse("").replaceAll("/+$", "");
+        return TransportProperties.builder(TransportProtocol.JSONRPC.asString())
+                .host(base.getHost()).port(port).path(basePath + RPC_PATH).supportTls(tls).build();
     }
 }

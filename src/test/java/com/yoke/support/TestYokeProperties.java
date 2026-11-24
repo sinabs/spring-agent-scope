@@ -20,7 +20,7 @@ public final class TestYokeProperties {
     /** 只覆盖 Redis 连接串。 */
     public static YokeProperties withRedisUri(String uri, String workspace) {
         return new YokeProperties(new YokeProperties.Redis(uri, "yoke:"), new YokeProperties.Compaction(30, 10), workspace,
-                new YokeProperties.Knowledge(new YokeProperties.Knowledge.Embedding(null, null, null, null)),
+                new YokeProperties.Knowledge(new YokeProperties.Knowledge.Embedding(null, null, null, null, null)),
                 new YokeProperties.Mcp(List.of()), YokeProperties.A2a.disabled(), YokeProperties.Nacos.disabled());
     }
 }

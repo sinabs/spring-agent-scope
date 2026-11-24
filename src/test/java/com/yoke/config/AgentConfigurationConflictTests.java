@@ -2,8 +2,9 @@ package com.yoke.config;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
+import com.yoke.support.TestYokeProperties;
+import com.yoke.tool.SharedToolkit;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.DistributedStore;
@@ -25,7 +26,7 @@ class AgentConfigurationConflictTests {
                 .withBean(DistributedStore.class, () -> mock(DistributedStore.class))
                 .withBean(AgentscopeProperties.class, AgentscopeProperties::new)
                 .withBean(SharedToolkit.class, () -> new SharedToolkit(new Toolkit()))
-                .withBean(YokeProperties.class, () -> com.yoke.support.TestYokeProperties.defaults(workspace.toString()))
+                .withBean(YokeProperties.class, () -> TestYokeProperties.defaults(workspace.toString()))
                 .withUserConfiguration(AgentConfiguration.class);
     }
 

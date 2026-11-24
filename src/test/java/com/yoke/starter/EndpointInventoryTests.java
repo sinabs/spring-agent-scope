@@ -1,6 +1,6 @@
 package com.yoke.starter;
 
-import com.yoke.config.SharedToolkit;
+import com.yoke.tool.SharedToolkit;
 import com.yoke.support.EndpointInventory;
 import com.yoke.support.RedisIntegrationTest;
 import com.yoke.support.StubModelConfiguration;

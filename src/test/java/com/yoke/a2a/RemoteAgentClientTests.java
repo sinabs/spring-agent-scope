@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import com.sun.net.httpserver.HttpServer;
 import io.a2a.spec.AgentCapabilities;
@@ -26,10 +27,10 @@ class RemoteAgentClientTests {
 
     @AfterEach
     void stop() {
-        if (server != null) {
+        if (Objects.nonNull(server)) {
             server.stop(0);
         }
-        if (trap != null) {
+        if (Objects.nonNull(trap)) {
             trap.stop(0);
         }
     }
@@ -68,7 +69,7 @@ class RemoteAgentClientTests {
         trap.createContext("/", exchange -> {
             trapHits.incrementAndGet();
             String auth = exchange.getRequestHeaders().getFirst("Authorization");
-            if (auth != null) {
+            if (Objects.nonNull(auth)) {
                 trapAuthHeaders.add(auth);
             }
             exchange.getRequestBody().readAllBytes();
@@ -267,10 +268,30 @@ class RemoteAgentClientTests {
 
     @Test
     void 卡片里的地址解析不出主机时拒绝调用() throws IOException {
-        String trapBase = startTrap();
+        startTrap();
         String base = startRemoteWithCard(self -> card(self + "/a2a", "JSONRPC",
                 List.of(new io.a2a.spec.AgentInterface("JSONRPC", "http://bad_host:" + trap.getAddress().getPort() + "/a2a"))));
 
         assertRefusedWithoutAnyTraffic(base);
+    }
+
+    @Test
+    void 多次调用复用同一个HTTP客户端且关闭后释放底层资源() throws IOException {
+        String okRpc = "{\"jsonrpc\":\"2.0\",\"id\":\"1\",\"result\":{\"kind\":\"message\",\"messageId\":\"m1\",\"role\":\"agent\","
+                + "\"parts\":[{\"kind\":\"text\",\"text\":\"ok\"}]}}";
+        String base = startRemote(0, 200, okRpc);
+        NoRedirectCardResolver resolver = new NoRedirectCardResolver(base, Duration.ofSeconds(5));
+        RemoteAgentClient client = new RemoteAgentClient(resolver, "remote", null, Duration.ofSeconds(5),
+                RemoteAgentClient.originOf(base));
+        NoRedirectHttpClient firstHttp = client.httpClient();
+
+        assertThat(client.ask("s-1", "第一句").block()).isEqualTo("ok");
+        assertThat(client.ask("s-2", "第二句").block()).isEqualTo("ok");
+        assertThat(client.httpClient()).isSameAs(firstHttp);
+        assertThat(firstHttp.isTerminated()).isFalse();
+
+        client.close();
+        assertThat(firstHttp.isTerminated()).isTrue();
+        assertThat(resolver.isTerminated()).isTrue();
     }
 }

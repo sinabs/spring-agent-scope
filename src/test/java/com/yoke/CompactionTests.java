@@ -1,5 +1,6 @@
 package com.yoke;
 
+import java.util.Objects;
 import java.util.UUID;
 
 import com.yoke.controller.ChatController;
@@ -42,7 +43,7 @@ class CompactionTests extends RedisIntegrationTest {
 
         var calls = model.received.subList(before, model.received.size());
         assertThat(calls).as("出现过摘要调用").anyMatch(messages -> messages.stream()
-                .anyMatch(msg -> msg.getTextContent() != null && msg.getTextContent().contains("SESSION INTENT")));
+                .anyMatch(msg -> Objects.nonNull(msg.getTextContent()) && msg.getTextContent().contains("SESSION INTENT")));
     }
 
     /**
@@ -53,7 +54,7 @@ class CompactionTests extends RedisIntegrationTest {
         int size = -1;
         for (int i = from; i < model.received.size(); i++) {
             var messages = model.received.get(i);
-            boolean mentionsText = messages.stream().anyMatch(m -> m.getTextContent() != null && m.getTextContent().contains(text));
+            boolean mentionsText = messages.stream().anyMatch(m -> Objects.nonNull(m.getTextContent()) && m.getTextContent().contains(text));
             if (mentionsText && !model.receivedTools.get(i).isEmpty()) {
                 size = messages.size();
             }
@@ -66,9 +67,11 @@ class CompactionTests extends RedisIntegrationTest {
         String session = "compaction-len-" + UUID.randomUUID();
         java.util.List<Integer> sizes = new java.util.ArrayList<>();
 
+        // 每轮的提问要有一定长度：AgentScope 只接受比原历史更短的摘要，历史本身太短时摘要反而更长，会被拒绝
+        String padding = "补充说明：这是为了让历史足够长而写的填充内容。".repeat(30);
         for (int round = 1; round <= 8; round++) {
             int before = model.received.size();
-            controller.chat(new ChatRequest(session, "第" + round + "轮提问")).block();
+            controller.chat(new ChatRequest(session, "第" + round + "轮提问。" + padding)).block();
             sizes.add(reasoningSize(before, "第" + round + "轮提问"));
         }
 

@@ -9,6 +9,8 @@ import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -66,10 +68,10 @@ public final class A2aRaw {
         message.put("role", "user");
         message.put("messageId", UUID.randomUUID().toString());
         message.put("parts", List.of(Map.of("kind", "text", "text", text)));
-        if (contextId != null) {
+        if (Objects.nonNull(contextId)) {
             message.put("contextId", contextId);
         }
-        if (metadata != null) {
+        if (Objects.nonNull(metadata)) {
             message.put("metadata", metadata);
         }
         return rpc("message/send", Map.of("message", message));
@@ -86,7 +88,7 @@ public final class A2aRaw {
     public Response post(String body, String authorization) {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + "/a2a"))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
-        if (authorization != null) {
+        if (Objects.nonNull(authorization)) {
             request.header("Authorization", authorization);
         }
         return execute(request.build());
@@ -94,7 +96,7 @@ public final class A2aRaw {
 
     /** 带正确 token 发送。 */
     public Response send(String body) {
-        return post(body, token == null ? null : "Bearer " + token);
+        return post(body, Optional.ofNullable(token).map(value -> "Bearer " + value).orElse(null));
     }
 
     /** 向任意路径 POST 一个 JSON（不带认证），用来测试 Yoke 自己的 HTTP 接口。 */
@@ -105,6 +107,7 @@ public final class A2aRaw {
 
     /** 以 chunked（不声明 Content-Length）方式发送 POST /a2a，体是 {@code size} 个字节的空格。 */
     public Response postChunked(long size, String authorization) {
+        @SuppressWarnings("resource") // 请求发送时由 HttpClient 读取并关闭
         java.io.InputStream stream = new java.io.InputStream() {
             private long left = size;
 
@@ -116,7 +119,7 @@ public final class A2aRaw {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + "/a2a"))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofInputStream(() -> stream));
-        if (authorization != null) {
+        if (Objects.nonNull(authorization)) {
             request.header("Authorization", authorization);
         }
         return execute(request.build());
@@ -127,8 +130,8 @@ public final class A2aRaw {
     }
 
     private Response execute(HttpRequest request) {
-        try {
-            HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             return new Response(response.statusCode(), response.body(),
                     response.headers().firstValue("WWW-Authenticate").orElse(null));
         } catch (IOException | InterruptedException e) {

@@ -14,11 +14,12 @@ import java.util.function.Consumer;
 
 import io.a2a.client.http.A2AHttpClient;
 import io.a2a.client.http.A2AHttpResponse;
+import org.jspecify.annotations.NonNull;
 
 /**
  * 给 A2A 客户端用的 HTTP 客户端：<b>不跟随重定向</b>，并给每个请求设上超时。
  *
- * <p>官方的 {@code JdkA2AHttpClient} 用 {@code Redirect.NORMAL}（读 0.3.3.Final 字节码所得，并实测）：
+ * <p>官方的 {@code JdkA2AHttpClient} 用 {@code Redirect.NORMAL}（读 A2A SDK 字节码所得，并实测）：
  * 远端对 {@code POST /a2a} 回一个 307，客户端会把消息体原样重发到 Location 指向的任意主机。
  * 同源校验只管 Agent Card 里的地址，管不到重定向，所以这里直接把重定向关掉：3xx 当作失败。
  * 超时也一并解决了「{@code Mono.timeout} 只取消等待、底层请求还挂着」的问题。
@@ -36,18 +37,28 @@ public class NoRedirectHttpClient implements A2AHttpClient {
                 .connectTimeout(Duration.ofSeconds(10)).build();
     }
 
+    /** 关闭底层连接池与 SelectorManager 线程。 */
+    public void close() {
+        client.close();
+    }
+
+    /** 底层 HttpClient 是否已关闭，供生命周期测试断言。 */
+    public boolean isTerminated() {
+        return client.isTerminated();
+    }
+
     @Override
-    public GetBuilder createGet() {
+    public @NonNull GetBuilder createGet() {
         return new Get();
     }
 
     @Override
-    public PostBuilder createPost() {
+    public @NonNull PostBuilder createPost() {
         return new Post();
     }
 
     @Override
-    public DeleteBuilder createDelete() {
+    public @NonNull DeleteBuilder createDelete() {
         throw new UnsupportedOperationException("Yoke 的 A2A 客户端不使用 DELETE");
     }
 
@@ -58,19 +69,19 @@ public class NoRedirectHttpClient implements A2AHttpClient {
         abstract T self();
 
         @Override
-        public T url(String url) {
+        public @NonNull T url(@NonNull String url) {
             this.url = url;
             return self();
         }
 
         @Override
-        public T addHeaders(Map<String, String> more) {
+        public @NonNull T addHeaders(@NonNull Map<String, String> more) {
             headers.putAll(more);
             return self();
         }
 
         @Override
-        public T addHeader(String name, String value) {
+        public @NonNull T addHeader(@NonNull String name, @NonNull String value) {
             headers.put(name, value);
             return self();
         }
@@ -97,7 +108,7 @@ public class NoRedirectHttpClient implements A2AHttpClient {
             }
 
             @Override
-            public String body() {
+            public @NonNull String body() {
                 return response.body();
             }
         };
@@ -111,13 +122,13 @@ public class NoRedirectHttpClient implements A2AHttpClient {
         }
 
         @Override
-        public A2AHttpResponse get() throws IOException, InterruptedException {
+        public @NonNull A2AHttpResponse get() throws IOException, InterruptedException {
             return send(request(this).GET().build());
         }
 
         @Override
-        public CompletableFuture<Void> getAsyncSSE(Consumer<String> messageConsumer, Consumer<Throwable> errorConsumer,
-                Runnable completeRunnable) {
+        public @NonNull CompletableFuture<Void> getAsyncSSE(@NonNull Consumer<String> messageConsumer, @NonNull Consumer<Throwable> errorConsumer,
+                @NonNull Runnable completeRunnable) {
             throw new UnsupportedOperationException("Yoke 的 A2A 客户端不使用流式");
         }
     }
@@ -132,19 +143,19 @@ public class NoRedirectHttpClient implements A2AHttpClient {
         }
 
         @Override
-        public PostBuilder body(String body) {
+        public @NonNull PostBuilder body(@NonNull String body) {
             this.body = body;
             return this;
         }
 
         @Override
-        public A2AHttpResponse post() throws IOException, InterruptedException {
+        public @NonNull A2AHttpResponse post() throws IOException, InterruptedException {
             return send(request(this).POST(HttpRequest.BodyPublishers.ofString(body)).build());
         }
 
         @Override
-        public CompletableFuture<Void> postAsyncSSE(Consumer<String> messageConsumer, Consumer<Throwable> errorConsumer,
-                Runnable completeRunnable) {
+        public @NonNull CompletableFuture<Void> postAsyncSSE(@NonNull Consumer<String> messageConsumer, @NonNull Consumer<Throwable> errorConsumer,
+                @NonNull Runnable completeRunnable) {
             throw new UnsupportedOperationException("Yoke 的 A2A 客户端不使用流式");
         }
     }

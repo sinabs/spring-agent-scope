@@ -1,5 +1,8 @@
 package com.yoke.config;
 
+import java.util.Objects;
+
+import com.yoke.support.TestYokeProperties;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -8,12 +11,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RedisConfigurationTests {
 
     private static YokeProperties withUri(String uri) {
-        return com.yoke.support.TestYokeProperties.withRedisUri(uri, "/tmp/yoke");
+        return TestYokeProperties.withRedisUri(uri, "/tmp/yoke");
     }
 
     private static String allMessages(Throwable error) {
         StringBuilder all = new StringBuilder();
-        for (Throwable t = error; t != null; t = t.getCause()) {
+        for (Throwable t = error; Objects.nonNull(t); t = t.getCause()) {
             all.append(t.getClass().getName()).append(": ").append(t.getMessage()).append('\n');
         }
         return all.toString();
@@ -21,7 +24,7 @@ class RedisConfigurationTests {
 
     @Test
     void 格式非法的连接串报错时不带出密码() {
-        assertThatThrownBy(() -> new RedisConfiguration().jedis(withUri("redis://user:s3cret@[bad host:6379")))
+        assertThatThrownBy(() -> new RedisConfiguration().jedis(withUri("redis://user:s3cret@[bad host:6379")).close())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("无法连接 Redis")
                 .satisfies(error -> assertThat(allMessages(error)).doesNotContain("s3cret"));
@@ -29,7 +32,7 @@ class RedisConfigurationTests {
 
     @Test
     void 连不上时报错也不带出密码() {
-        assertThatThrownBy(() -> new RedisConfiguration().jedis(withUri("redis://:s3cret@127.0.0.1:1")))
+        assertThatThrownBy(() -> new RedisConfiguration().jedis(withUri("redis://:s3cret@127.0.0.1:1")).close())
                 .isInstanceOf(IllegalStateException.class)
                 .satisfies(error -> assertThat(allMessages(error)).doesNotContain("s3cret"));
     }
@@ -53,7 +56,7 @@ class RedisConfigurationTests {
     @Test
     void 这些笔误连接串在连不上时报错信息也不带出密码片段() {
         for (String uri : new String[] {"redis://:Pw9x@ss@127.0.0.1:1", "redis://u:Pw9x/ss@127.0.0.1:1", "redis://:Pw9x?ss@127.0.0.1:1"}) {
-            assertThatThrownBy(() -> new RedisConfiguration().jedis(withUri(uri)))
+            assertThatThrownBy(() -> new RedisConfiguration().jedis(withUri(uri)).close())
                     .isInstanceOf(IllegalStateException.class)
                     .satisfies(error -> assertThat(allMessages(error)).as(uri).doesNotContain("Pw9x"));
         }
@@ -61,7 +64,7 @@ class RedisConfigurationTests {
 
     @Test
     void scheme不合法时报错且不带出密码() {
-        assertThatThrownBy(() -> new RedisConfiguration().jedis(withUri("http://:Pw9x@host:6379")))
+        assertThatThrownBy(() -> new RedisConfiguration().jedis(withUri("http://:Pw9x@host:6379")).close())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("必须是 redis:// 或 rediss:// 开头的连接串")
                 .hasMessageContaining("YOKE_REDIS_URI")

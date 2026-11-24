@@ -4,15 +4,17 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
+import cn.hutool.core.util.StrUtil;
 import com.yoke.codec.MessageCodec;
 import com.yoke.config.HarnessAgentFactory;
 import com.yoke.model.SafeId;
-import com.yoke.tool.UserContext;
+import com.yoke.model.UserContext;
 import io.agentscope.core.a2a.server.executor.runner.AgentRequestOptions;
 import io.agentscope.core.a2a.server.executor.runner.AgentRunner;
 import io.agentscope.core.agent.RuntimeContext;
@@ -24,7 +26,6 @@ import io.agentscope.harness.agent.HarnessAgent;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 
-import org.springframework.util.StringUtils;
 
 /**
  * 把「每请求新建 HarnessAgent」接成 A2A 服务端的 {@link AgentRunner}。
@@ -105,7 +106,8 @@ public class YokeAgentRunner implements AgentRunner {
                         agent -> agent.streamEvents(MessageCodec.toInput(text), contextOf(userId, sessionId))
                                 .ofType(AgentResultEvent.class)
                                 .map(YokeAgentRunner::textOnly),
-                        HarnessAgent::close)
+                        // eager=false：结果先交给调用方再关闭 Agent，关闭失败只记日志，不把已经成功的调用改写成失败
+                        HarnessAgent::close, false)
                 .timeout(timeout)
                 .doOnError(error -> {
                     // 堆栈只进服务端日志；对外只留一句不含内部信息的说明
@@ -121,7 +123,7 @@ public class YokeAgentRunner implements AgentRunner {
 
     /** 取走（并清除）某个任务的失败说明；没有失败返回空。 */
     public Optional<String> takeFailure(String taskId) {
-        if (taskId == null) {
+        if (Objects.isNull(taskId)) {
             return Optional.empty();
         }
         synchronized (failures) {
@@ -130,7 +132,7 @@ public class YokeAgentRunner implements AgentRunner {
     }
 
     private void recordFailure(String taskId, String reason) {
-        if (taskId != null) {
+        if (Objects.nonNull(taskId)) {
             synchronized (failures) {
                 failures.put(taskId, reason);
             }
@@ -138,7 +140,7 @@ public class YokeAgentRunner implements AgentRunner {
     }
 
     private static String resolveId(String value, String fallback, String field) {
-        if (!StringUtils.hasText(value)) {
+        if (StrUtil.isBlank(value)) {
             return fallback;
         }
         if (!SafeId.Validator.isSafe(value)) {
@@ -150,21 +152,21 @@ public class YokeAgentRunner implements AgentRunner {
     private static String textOf(List<Msg> messages) {
         String text = messages.stream()
                 .map(Msg::getTextContent)
-                .filter(StringUtils::hasText)
+                .filter(StrUtil::isNotBlank)
                 .collect(Collectors.joining("\n"));
-        if (!StringUtils.hasText(text)) {
+        if (StrUtil.isBlank(text)) {
             throw new IllegalArgumentException("消息里没有文本内容");
         }
         return text;
     }
 
     private static AgentEvent textOnly(AgentResultEvent event) {
-        Msg result = event.getResult();
-        String text = result == null ? "" : MessageCodec.toText(result);
-        return new AgentResultEvent(Msg.builder().id(result == null ? null : result.getId())
-                .name(result == null ? null : result.getName())
+        Optional<Msg> result = Optional.ofNullable(event.getResult());
+        String text = result.map(MessageCodec::toText).orElse("");
+        return new AgentResultEvent(Msg.builder().id(result.map(Msg::getId).orElse(null))
+                .name(result.map(Msg::getName).orElse(null))
                 .role(MsgRole.ASSISTANT)
-                .textContent(text == null ? "" : text)
+                .textContent(text)
                 .build());
     }
 
