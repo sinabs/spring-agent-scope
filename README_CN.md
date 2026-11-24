@@ -245,9 +245,9 @@ Actuator 只暴露 `health`、`info`、`metrics`、`prometheus`（`ActuatorExpos
 
 ## 官方 Starter
 
-Yoke 只从官方 starter 取**模型**，其余（每请求新建的 `HarnessAgent`、Redis 状态、工具、A2A、Nacos）都自己装配。生产类路径上只有两个 starter：`agentscope-spring-boot-starter`（核心）和 `agentscope-openai-spring-boot-starter`。其余 starter 都按 AgentScope 2.0.4 与 Spring Boot 4.1.2 评估过（读源码，加上仓库之外的一个一次性沙盒工程，对着假的 OpenAI 兼容服务逐个启动），**一律不使用**：
+Yoke 只从官方 starter 取**模型**，其余（每请求新建的 `HarnessAgent`、Redis 状态、工具、A2A、Nacos）都自己装配。生产类路径上只有两个 starter：`agentscope-spring-boot-starter`（核心）和 `agentscope-openai-spring-boot-starter`。其余 starter 都做过逐一评估（读源码，加上仓库之外的一个一次性沙盒工程在 AgentScope 2.0.4 与 Spring Boot 4.1.2 下对着假的 OpenAI 兼容服务逐个启动；自动配置条件与类路径集合在当前版本下由测试持续钉死），**一律不使用**：
 
-| Starter | 触发条件（2.0.4） | 带来什么 | 依赖官方 `ReActAgent` | 认证 | 结论 |
+| Starter | 触发条件 | 带来什么 | 依赖官方 `ReActAgent` | 认证 | 结论 |
 |---|---|---|---|---|---|
 | `agentscope-spring-boot-starter`（核心） | `agentscope.agent.enabled=true` 才创建 Memory / Toolkit（原型作用域）和单例 `ReActAgent` | 只有 Bean，没有端点 | 它自己创建 | 不适用 | **使用**，并保持 `agentscope.agent.enabled=false` |
 | `agentscope-openai-spring-boot-starter` | `agentscope.model.provider=openai` | `Model` Bean | 否 | 不适用 | **使用** |
@@ -267,7 +267,7 @@ Yoke 只从官方 starter 取**模型**，其余（每请求新建的 `HarnessAg
 - **`agentscope.agent.enabled=false` 不是硬开关**：类路径上有 Nacos starter 时，`ReActAgent` 的 Bean 定义照样出现；再叠加 A2A starter，应用直接启动失败。A2A starter 单独存在而没有 `ReActAgent` 时同样启动失败。
 - A2A starter 的 Card 路径和 Yoke 的相同（`GET /.well-known/agent-card.json`）：用一个映射与 `A2aApi` 相同的替身控制器，上下文会以 `Ambiguous mapping` 启动失败。`admin` 缺省关闭，但开启后读接口没有认证，`write-enabled=true` 且不配 token 时写操作也没有认证。
 
-`StarterClasspathTests` 把类路径上 AgentScope 自动配置的集合精确钉死，`EndpointInventoryTests` 把运行中应用的每一个控制器方法映射钉死（Yoke 自己的、四个 Actuator 端点，没有别的；打开 A2A 服务端和远端开关后恰好多三个），并检查 `/**` 静态资源映射和本项目自己的 `static/` 目录，所以多引入上面任何一个 starter，构建都会变红。它**不覆盖**通过 Servlet / Filter 注册的路径（`ServletRegistrationBean`、`@WebServlet`）、欢迎页，以及依赖 jar 里自带的静态资源。将来要安全地提供这些协议，应当在 `controller/` 里写自己的控制器：复用官方的转换器，但请求走 `HarnessAgentFactory`、Bearer Token 认证和 `@SafeId`（`A2aController` 就是这么做的），并把新增的映射写进端点清单测试。
+`StarterClasspathTests` 把类路径上 AgentScope 自动配置的集合以及生产运行期的 starter 名单精确钉死，`EndpointInventoryTests` 把运行中应用的每一个控制器方法映射钉死（Yoke 自己的、四个 Actuator 端点，没有别的；打开 A2A 服务端和远端开关后恰好多三个），并检查 `/**` 静态资源映射和本项目自己的 `static/` 目录，所以多引入上面任何一个 starter，构建都会变红。它**不覆盖**通过 Servlet / Filter 注册的路径（`ServletRegistrationBean`、`@WebServlet`）、欢迎页，以及依赖 jar 里自带的静态资源。要安全地提供这些协议，应当在 `controller/` 里写自己的控制器：只引官方扩展库、复用转换器而不引 starter，请求走 `HarnessAgentFactory`、认证和 `@SafeId`（`ChatController` 基于 `agentscope-extensions-agui` 的流式接口和 `A2aController` 都是这么做的），并把新增的映射写进端点清单测试。
 
 ### 切换模型 provider
 
