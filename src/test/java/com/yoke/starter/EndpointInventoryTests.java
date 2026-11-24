@@ -7,7 +7,6 @@ import com.yoke.support.StubModelConfiguration;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.a2a.server.AgentScopeA2aServer;
 import io.agentscope.core.a2a.server.executor.runner.AgentRunner;
-import io.agentscope.core.memory.Memory;
 import io.agentscope.core.tool.Toolkit;
 import org.junit.jupiter.api.Test;
 
@@ -70,7 +69,7 @@ class EndpointInventoryTests extends RedisIntegrationTest {
 
     @Test
     void 官方starter的协议入口一律不存在() throws Exception {
-        // 路径来自 2.0.4 各 starter 的控制器映射：chat-completions、AG-UI、admin、A2A starter（根路径 POST）
+        // 路径来自 AgentScope 各 starter 的控制器映射：chat-completions、AG-UI、admin、A2A starter（根路径 POST）
         mvc.perform(post("/v1/chat/completions").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
         mvc.perform(post("/agui/run").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
         mvc.perform(post("/agui/run/default").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
@@ -83,10 +82,11 @@ class EndpointInventoryTests extends RedisIntegrationTest {
     }
 
     @Test
+    @SuppressWarnings("removal") // 官方 starter 的 Memory 在 AgentScope 中已标记待删除，这里断言它没有被创建
     void 官方单例Agent_原型Memory_原型Toolkit都不在容器里() {
         // agentscope.agent.enabled=false：官方 starter 一个都不创建；Yoke 的工具模板包在 SharedToolkit 里，不是 Toolkit 类型
         assertThat(context.getBeanNamesForType(ReActAgent.class)).isEmpty();
-        assertThat(context.getBeanNamesForType(Memory.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(io.agentscope.core.memory.Memory.class)).isEmpty();
         assertThat(context.getBeanNamesForType(Toolkit.class)).isEmpty();
         assertThat(context.getBeanNamesForType(SharedToolkit.class)).hasSize(1);
     }

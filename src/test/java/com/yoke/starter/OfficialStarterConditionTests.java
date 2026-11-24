@@ -2,11 +2,9 @@ package com.yoke.starter;
 
 import java.util.Set;
 
-import com.yoke.tool.SharedToolkit;
 import com.yoke.tool.ChatTools;
+import com.yoke.tool.SharedToolkit;
 import io.agentscope.core.ReActAgent;
-import io.agentscope.core.memory.InMemoryMemory;
-import io.agentscope.core.memory.Memory;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.spring.boot.AgentscopeAutoConfiguration;
@@ -23,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 /**
- * 实证官方核心 starter（2.0.4）自动配置的三个条件注解，这些测试用于教学，也用于回归：
+ * 实证 AgentScope 官方核心 starter 自动配置的三个条件注解，这些测试用于教学，也用于回归：
  * 框架升级后只要行为变了（开关语义、原型作用域、让位规则），这里就会变红。
  *
  * <ul>
@@ -32,7 +30,7 @@ import static org.mockito.Mockito.mock;
  *   <li>{@code @Scope("prototype")}：Memory 和 Toolkit 每次注入都是新实例，跨对象共享必须显式传递。</li>
  * </ul>
  */
-@SuppressWarnings("removal") // 官方 starter 的 Memory 在 2.0.4 已标记待删除，这里就是要测它
+@SuppressWarnings("removal") // 官方 starter 的 Memory 在 AgentScope 中已标记待删除，这里就是要测它
 class OfficialStarterConditionTests {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
@@ -48,7 +46,7 @@ class OfficialStarterConditionTests {
             assertThat(context).hasNotFailed();
             assertThat(context).hasSingleBean(Model.class);
             assertThat(context).doesNotHaveBean(ReActAgent.class);
-            assertThat(context).doesNotHaveBean(Memory.class);
+            assertThat(context).doesNotHaveBean(io.agentscope.core.memory.Memory.class);
             assertThat(context).doesNotHaveBean(Toolkit.class);
         });
     }
@@ -57,7 +55,7 @@ class OfficialStarterConditionTests {
     void 开关显式关闭和缺省效果相同() {
         runner.withPropertyValues("agentscope.agent.enabled=false").run(context -> {
             assertThat(context).doesNotHaveBean(ReActAgent.class);
-            assertThat(context).doesNotHaveBean(Memory.class);
+            assertThat(context).doesNotHaveBean(io.agentscope.core.memory.Memory.class);
             assertThat(context).doesNotHaveBean(Toolkit.class);
             assertThat(context).hasSingleBean(Model.class);
         });
@@ -111,17 +109,18 @@ class OfficialStarterConditionTests {
 
     @Test
     void 用户自己的Memory和Agent同样让位() {
-        Memory myMemory = new InMemoryMemory();
-        ReActAgent myAgent = ReActAgent.builder().name("mine").model(mock(Model.class)).build();
-        runner.withPropertyValues("agentscope.agent.enabled=true")
-                .withBean("myMemory", Memory.class, () -> myMemory)
-                .withBean("myAgent", ReActAgent.class, () -> myAgent)
-                .run(context -> {
-                    assertThat(context).hasSingleBean(Memory.class);
-                    assertThat(context.getBean(Memory.class)).isSameAs(myMemory);
-                    assertThat(context).hasSingleBean(ReActAgent.class);
-                    assertThat(context.getBean(ReActAgent.class)).isSameAs(myAgent);
-                });
+        io.agentscope.core.memory.Memory myMemory = new io.agentscope.core.memory.InMemoryMemory();
+        try (ReActAgent myAgent = ReActAgent.builder().name("mine").model(mock(Model.class)).build()) {
+            runner.withPropertyValues("agentscope.agent.enabled=true")
+                    .withBean("myMemory", io.agentscope.core.memory.Memory.class, () -> myMemory)
+                    .withBean("myAgent", ReActAgent.class, () -> myAgent)
+                    .run(context -> {
+                        assertThat(context).hasSingleBean(io.agentscope.core.memory.Memory.class);
+                        assertThat(context.getBean(io.agentscope.core.memory.Memory.class)).isSameAs(myMemory);
+                        assertThat(context).hasSingleBean(ReActAgent.class);
+                        assertThat(context.getBean(ReActAgent.class)).isSameAs(myAgent);
+                    });
+        }
     }
 
     // ---- @Scope("prototype")：原型作用域的坑 ----
@@ -169,7 +168,8 @@ class OfficialStarterConditionTests {
     @Test
     void 每次getBean都得到新的Memory和Toolkit() {
         runner.withPropertyValues("agentscope.agent.enabled=true").run(context -> {
-            assertThat(context.getBean(Memory.class)).isNotSameAs(context.getBean(Memory.class));
+            assertThat(context.getBean(io.agentscope.core.memory.Memory.class))
+                    .isNotSameAs(context.getBean(io.agentscope.core.memory.Memory.class));
             assertThat(context.getBean(Toolkit.class)).isNotSameAs(context.getBean(Toolkit.class));
         });
     }

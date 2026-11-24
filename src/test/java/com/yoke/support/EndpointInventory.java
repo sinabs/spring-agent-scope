@@ -3,6 +3,8 @@ package com.yoke.support;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.jspecify.annotations.NonNull;
+
 import org.springframework.context.ApplicationContext;
 import org.springframework.web.servlet.handler.AbstractHandlerMethodMapping;
 import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
@@ -24,7 +26,7 @@ public final class EndpointInventory {
      * 控制器方法映射，只排除 Boot 自带的 BasicErrorController（它只服务于错误转发，不是业务入口）。
      * 用户控制器哪怕映射到 /error 也会被列出来。
      */
-    public static Set<String> handlerMethods(ApplicationContext context) {
+    public static @NonNull Set<String> handlerMethods(@NonNull ApplicationContext context) {
         Set<String> result = new TreeSet<>();
         for (AbstractHandlerMethodMapping<?> mapping : context.getBeansOfType(AbstractHandlerMethodMapping.class).values()) {
             for (var entry : mapping.getHandlerMethods().entrySet()) {
@@ -45,7 +47,7 @@ public final class EndpointInventory {
     }
 
     /** 按 URL 模式映射的处理器（静态资源等）。 */
-    public static Set<String> urlMappings(ApplicationContext context) {
+    public static @NonNull Set<String> urlMappings(@NonNull ApplicationContext context) {
         Set<String> result = new TreeSet<>();
         for (SimpleUrlHandlerMapping mapping : context.getBeansOfType(SimpleUrlHandlerMapping.class).values()) {
             result.addAll(mapping.getUrlMap().keySet());

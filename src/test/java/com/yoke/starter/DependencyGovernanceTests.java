@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * 传递依赖治理的回归（Gradle 视角）：版本只由两个 BOM 决定，同一个库不会有两个版本的 jar 同时在类路径上。
  *
- * <p>2.0.4 的各 starter 把 {@code spring-boot-autoconfigure} 声明成 optional，所以它根本不会传递进来，
+ * <p>AgentScope 的各 starter 把 {@code spring-boot-autoconfigure} 声明成 optional，所以它根本不会传递进来，
  * 不需要 Maven 式的 {@code <exclusions>}；真正要盯住的是：被 BOM 改写版本后仍然只有一份，
  * 以及 build.gradle 里排除的 Redisson / Lettuce 确实没进来。
  */
