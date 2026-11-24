@@ -5,6 +5,7 @@ import java.util.TreeSet;
 
 import org.jspecify.annotations.NonNull;
 
+import org.springframework.boot.webmvc.autoconfigure.error.BasicErrorController;
 import org.springframework.context.ApplicationContext;
 import org.springframework.web.servlet.handler.AbstractHandlerMethodMapping;
 import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
@@ -23,23 +24,26 @@ public final class EndpointInventory {
     }
 
     /**
-     * 控制器方法映射，只排除 Boot 自带的 BasicErrorController（它只服务于错误转发，不是业务入口）。
-     * 用户控制器哪怕映射到 /error 也会被列出来。
+     * 控制器方法映射，只排除 Boot 自带的 {@link BasicErrorController}（按全限定类型匹配，防止同名业务控制器被误滤；
+     * 它只服务于错误转发，不是业务入口）。用户控制器哪怕映射到 /error 也会被列出来。
      */
     public static @NonNull Set<String> handlerMethods(@NonNull ApplicationContext context) {
         Set<String> result = new TreeSet<>();
         for (AbstractHandlerMethodMapping<?> mapping : context.getBeansOfType(AbstractHandlerMethodMapping.class).values()) {
             for (var entry : mapping.getHandlerMethods().entrySet()) {
-                RequestMappingInfo info = (RequestMappingInfo) entry.getKey();
-                boolean bootErrorController = entry.getValue().getBeanType().getSimpleName().equals("BasicErrorController");
-                Set<String> methods = new TreeSet<>();
-                info.getMethodsCondition().getMethods().forEach(method -> methods.add(method.name()));
-                String verb = methods.isEmpty() ? "ANY" : String.join("|", methods);
-                Set<String> paths = info.getPatternValues();
-                for (String path : paths) {
-                    if (!bootErrorController) {
+                boolean bootErrorController = BasicErrorController.class.equals(entry.getValue().getBeanType());
+                if (bootErrorController) {
+                    continue;
+                }
+                if (entry.getKey() instanceof RequestMappingInfo info) {
+                    Set<String> methods = new TreeSet<>();
+                    info.getMethodsCondition().getMethods().forEach(method -> methods.add(method.name()));
+                    String verb = methods.isEmpty() ? "ANY" : String.join("|", methods);
+                    for (String path : info.getPatternValues()) {
                         result.add(verb + " " + path);
                     }
+                } else {
+                    result.add("OTHER " + entry.getKey());
                 }
             }
         }

@@ -75,8 +75,8 @@ class EndpointInventoryTests extends RedisIntegrationTest {
         mvc.perform(post("/agui/run/default").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
         mvc.perform(get("/v1/admin/sessions")).andExpect(status().isNotFound());
         mvc.perform(get("/actuator/agentscope-agents")).andExpect(status().isNotFound());
-        // starter 的 JSON-RPC 入口在根路径；根路径上不应有任何能收 POST 的处理器
-        mvc.perform(post("/").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is4xxClientError());
+        // starter 的 JSON-RPC 入口在根路径；根路径没有任何处理器，返回 404（排除业务控制器的 400/401）
+        mvc.perform(post("/").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
         // Yoke 自己的 A2A 端点默认也不存在（A2aDisabledByDefaultTests 另有详细断言）
         mvc.perform(get("/.well-known/agent-card.json")).andExpect(status().isNotFound());
     }
