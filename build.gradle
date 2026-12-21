@@ -54,6 +54,13 @@ dependencies {
     }
 
     testImplementation libs.spring.boot.starter.test
+    // 其余四家模型 starter 只放在测试类路径上，用来验证「换 provider 同一时间只有一个 Model」（ProviderSwitchTests）；
+    // 不进 bootJar，生产类路径里只有上面的 openai 一家。注意测试类路径是生产的超集（多了 DashScope、Gemini 等 SDK 的传递依赖），
+    // DependencyGovernanceTests 检查的就是这份超集，不等于生产类路径；生产里没有 DashScope
+    testImplementation libs.agentscope.dashscope.starter
+    testImplementation libs.agentscope.anthropic.starter
+    testImplementation libs.agentscope.gemini.starter
+    testImplementation libs.agentscope.ollama.starter
     testImplementation libs.spring.boot.starter.webmvc.test
     // 用测试守住包之间的依赖边界（框架类型不外泄）
     testImplementation libs.archunit
@@ -72,3 +79,17 @@ tasks.withType(JavaCompile).configureEach {
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
 }
+
+// 导出生产运行期（runtimeClasspath）的依赖 jar 名单到测试输出目录，供 StarterClasspathTests 校验其余四家模型 starter 没有混进生产包
+def runtimeJarsList = layout.buildDirectory.file('generated/runtime-classpath/runtime-jars.txt')
+def writeRuntimeJars = tasks.register('writeRuntimeJars') {
+    def files = configurations.runtimeClasspath.incoming.files
+    inputs.files(files)
+    outputs.file(runtimeJarsList)
+    doLast {
+        def out = runtimeJarsList.get().asFile
+        out.parentFile.mkdirs()
+        out.setText(files.files.collect { it.name }.sort().join('\n') + '\n', 'UTF-8')
+    }
+}
+sourceSets.test.output.dir(runtimeJarsList.map { it.asFile.parentFile }, builtBy: writeRuntimeJars)

@@ -12,6 +12,10 @@ agentscope-harness = { module = "io.agentscope:agentscope-harness" }
 agentscope-redis = { module = "io.agentscope:agentscope-extensions-redis" }
 agentscope-agui = { module = "io.agentscope:agentscope-extensions-agui" }
 agentscope-openai-starter = { module = "io.agentscope:agentscope-openai-spring-boot-starter" }
+agentscope-dashscope-starter = { module = "io.agentscope:agentscope-dashscope-spring-boot-starter" }
+agentscope-anthropic-starter = { module = "io.agentscope:agentscope-anthropic-spring-boot-starter" }
+agentscope-gemini-starter = { module = "io.agentscope:agentscope-gemini-spring-boot-starter" }
+agentscope-ollama-starter = { module = "io.agentscope:agentscope-ollama-spring-boot-starter" }
 agentscope-a2a-server = { module = "io.agentscope:agentscope-extensions-a2a-server" }
 agentscope-a2a-client = { module = "io.agentscope:agentscope-extensions-a2a-client" }
 agentscope-nacos-a2a = { module = "io.agentscope:agentscope-extensions-nacos-a2a" }

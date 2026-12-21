@@ -2,6 +2,7 @@ package com.yoke.config;
 
 import java.util.Objects;
 
+import com.yoke.support.TestYokeProperties;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -10,9 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RedisConfigurationTests {
 
     private static YokeProperties withUri(String uri) {
-        return new YokeProperties(new YokeProperties.Redis(uri, "yoke:"), new YokeProperties.Compaction(30, 10), "/tmp/yoke",
-                new YokeProperties.Knowledge(new YokeProperties.Knowledge.Embedding(null, null, null, null, null)),
-                new YokeProperties.Mcp(java.util.List.of()), YokeProperties.A2a.disabled(), YokeProperties.Nacos.disabled());
+        return TestYokeProperties.withRedisUri(uri, "/tmp/yoke");
     }
 
     private static String allMessages(Throwable error) {
