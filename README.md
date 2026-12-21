@@ -35,6 +35,19 @@ Yoke is an open-source project of 友客AI (YouKe AI). We read the AgentScope Ja
 - `local` / `test` / `prod` profiles. In production, a missing API key fails the startup instead of shipping with an empty key.
 - Virtual threads are enabled by default, for both Tomcat and Spring's default thread pool.
 
+## Tutorial Series
+
+Each lesson solves one production engineering problem on top of the runnable codebase:
+
+| Lesson | Title | Focus |
+|---|---|---|
+| 01 | [Yoke in Practice 01: Streaming Agent Reasoning with SSE](docs/tutorials/01-core-and-streaming.md) | Core concepts (`ReActAgent`, `Msg`, `Model`), SSE streaming, weather tool, ArchUnit boundary |
+| 01 Extra | [Yoke in Practice 01 Extra: SSE vs. AG-UI — Stop Hand-Rolling Event Protocols](docs/tutorials/01-extra-sse-and-ag-ui.md) | AG-UI standard event contract via `agentscope-extensions-agui` (library without starter) |
+| 02 | [Yoke in Practice 02: The Harness Layer — Putting an Agent Kernel Inside Production Boundaries](docs/tutorials/02-harness-engineering.md) | `HarnessAgent`, per-request builder, Redis `(userId, sessionId)` state, compaction, permissions |
+| 03 | [Yoke in Practice 03: Tools & Knowledge — Giving an Agent Hands and a Bookshelf](docs/tutorials/03-tools-and-knowledge.md) | Typed `UserContext` injection, safe calculator, hybrid RAG with stable citations, read-only HTTP MCP, sub-agents |
+| 04 | [Yoke in Practice 04: Interoperability — A2A Collaboration and Nacos Wiring](docs/tutorials/04-interoperability-a2a-nacos.md) | A2A server/client security, Nacos 3.x discovery & prompt hot reload, scoped Actuator |
+| 05 | [Yoke in Practice 05: Official Starters & Wiring Decisions — What to Pull In and What to Keep Out](docs/tutorials/05-official-starters-and-wiring.md) | Evaluation of all 12 official starters, multi-provider costs, endpoint & runtime classpath gates |
+
 ## Getting Started
 
 Requires JDK 25 and Docker (for the local Redis).
@@ -316,6 +329,7 @@ src/main/java/com/yoke/
 src/main/resources/             application.yml, the per-profile configuration, knowledge/*.md and workspace/subagents/*.md
 docker-compose.yml              Local Redis and Nacos, also used by the integration tests
 docs/brand/                     Logo
+docs/tutorials/                 English tutorial series (Lessons 01 to 05)
 ```
 
 ## Learn More

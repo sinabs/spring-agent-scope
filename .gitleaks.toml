@@ -8,9 +8,9 @@ minVersion = "v8.25.0"
 useDefault = true
 
 [[allowlists]]
-description = "docker-compose.yml 里 Nacos 要求非空的开发用占位值（Base64 解码后是 yoke-local-dev-only-not-a-secret-0123456789），文件注释已写明仅限本地、生产必须换成自己生成的随机值"
+description = "docker-compose.yml（及第 04 篇英文教程中引用的同段片段）里 Nacos 要求非空的开发用占位值（Base64 解码后是 yoke-local-dev-only-not-a-secret-0123456789），文件注释已写明仅限本地、生产必须换成自己生成的随机值"
 condition = "AND"
-paths = ['''^docker-compose\.yml$''']
+paths = ['''^docker-compose\.yml$''', '''^docs/tutorials/04-interoperability-a2a-nacos\.md$''']
 regexes = ['''^eW9rZS1sb2NhbC1kZXYtb25seS1ub3QtYS1zZWNyZXQtMDEyMzQ1Njc4OQ==$''']
 
 [[allowlists]]

@@ -35,6 +35,19 @@ Yoke 是友客AI的开源项目。大家一起读 AgentScope Java V2 和 Spring 
 - 有 local / test / prod 多环境配置；生产环境缺少密钥时启动即失败，避免带着空密钥上线。
 - 默认开启虚拟线程，Tomcat 和 Spring 默认线程池都使用虚拟线程。
 
+## 实战系列教程
+
+每篇对应一个可运行的工程阶段，围绕真实生产边界逐层展开（公众号图文版）：
+
+| 课时 | 教程标题与阅读链接 | 核心主题 |
+|---|---|---|
+| 01 | [AgentScope Java 实战 01：SSE 流式输出，让 Agent 边想边说](https://mp.weixin.qq.com/s/8sQkqkKLgQE_0kA19uk8kg) | 最小内核、SSE 流式推理、天气工具、ArchUnit 边界守护 |
+| 01 番外 | [AgentScope Java 实战 01 番外：SSE 与 AG-UI，别再手搓事件协议](https://mp.weixin.qq.com/s/biNLdTDhfojBB1IPB-yVgQ) | AG-UI 标准事件协议、只引扩展库不引 starter |
+| 02 | [AgentScope Java 实战 02：Harness 工程层，把 Agent 内核装进生产边界](https://mp.weixin.qq.com/s/G1pQUFIVoW8RN0gYSR7jfQ) | `HarnessAgent`、Builder 不共享、Redis 外置会话、压缩与权限收紧 |
+| 03 | [AgentScope Java 实战 03：工具与知识层，给 Agent 装上手和书架](https://mp.weixin.qq.com/s/X9MAKI9PDvrDHHtQ0UzElw) | 类型化身份注入、安全计算器、可降级混合检索、只读 HTTP MCP、子 Agent |
+| 04 | [AgentScope Java 实战 04：互通层，A2A 协作与 Nacos 接线](https://mp.weixin.qq.com/s/YPK5hyebUSj-AZIFQknuTg) | A2A 服务端/客户端防线、Nacos 3.x 注册发现与 Prompt 热更新、受控 Actuator |
+| 05 | [AgentScope Java 实战 05：官方 Starter 与装配选型，哪些能拉进来，哪些必须挡在外面](https://mp.weixin.qq.com/s/rtbdH1sgO4SAEf1Jk-o4xg) | 12 个官方 Starter 全景评估、多 Provider 代价、端点与类路径双闸门 |
+
 ## 快速开始
 
 需要 JDK 25 和 Docker（用于本地 Redis）。
@@ -316,6 +329,7 @@ src/main/java/com/yoke/
 src/main/resources/             application.yml、各环境配置、knowledge/*.md 和 workspace/subagents/*.md
 docker-compose.yml              本地 Redis 和 Nacos，集成测试也用它
 docs/brand/                     logo
+docs/tutorials/                 英文版系列教程（第 01 至 05 篇）
 ```
 
 ## 了解更多
